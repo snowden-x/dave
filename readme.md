@@ -1,58 +1,101 @@
-<h1>Agentic RAG (Retrieval Augmented Generation) with LangChain and Supabase</h1>
+# Agent Dave - Full Stack Implementation
 
-<h2>Watch the full tutorial on my YouTube Channel</h2>
-<div>
+A modern, full-stack implementation of an Agentic RAG (Retrieval-Augmented Generation) system with a FastAPI backend and React frontend.
 
-<a href="https://www.youtube.com/watch?v=3ZDeqTIXBPM">
-    <img src="thumbnail.png" alt="Thomas Janssen Youtube" width="200"/>
-</a>
-</div>
+## 🏗️ Architecture
 
-<h2>Prerequisites</h2>
-<ul>
-  <li>Python 3.11+</li>
-</ul>
+- **Backend**: FastAPI with LangChain for AI/ML processing
+- **Frontend**: React + TypeScript + shadcn/ui for modern UI
+- **Vector Database**: Supabase with OpenAI embeddings
+- **LLM**: OpenAI GPT-4o
 
-<h2>Installation</h2>
-<h3>1. Clone the repository:</h3>
+## 📁 Project Structure
 
 ```
-git clone https://github.com/ThomasJanssen-tech/Agentic-RAG-with-LangChain.git
-cd Agentic RAG with LangChain
+agentdave/                    # Backend (FastAPI)
+├── main.py                  # FastAPI server
+├── core/
+│   ├── __init__.py
+│   └── agent.py            # LangChain agent logic
+├── start_backend.py         # Backend startup script
+└── requirements.txt         # Python dependencies
+
+davefront/                   # Frontend (React)
+├── src/
+│   ├── components/
+│   │   ├── ChatInterface.tsx
+│   │   ├── Message.tsx
+│   │   └── ChatInput.tsx
+│   ├── services/
+│   │   └── api.ts          # API client
+│   ├── types/
+│   │   └── chat.ts         # TypeScript interfaces
+│   └── App.tsx
+├── package.json
+└── SETUP.md                # Frontend setup guide
 ```
 
-<h3>2. Create a virtual environment</h3>
+## 🚀 Quick Start
 
-```
-python -m venv venv
-```
+### 1. Backend Setup
 
-<h3>3. Activate the virtual environment</h3>
+```bash
+cd agentdave
 
-```
-venv\Scripts\Activate
-(or on Mac): source venv/bin/activate
-```
-
-<h3>4. Install libraries</h3>
-
-```
+# Install dependencies
 pip install -r requirements.txt
+
+# Set environment variables
+export SUPABASE_URL="your_supabase_url"
+export SUPABASE_SERVICE_KEY="your_supabase_service_key"
+export OPENAI_API_KEY="your_openai_api_key"
+
+# Start the backend
+python start_backend.py
 ```
 
-<h3>5. Create accounts</h3>
+The backend will be available at `http://localhost:8000`
 
-- Create a free account on Supabase: https://supabase.com/
-- Create an API key for OpenAI: https://platform.openai.com/api-keys
+### 2. Frontend Setup
 
-<h3>6. Execute SQL queries in Supabase</h3>
+```bash
+cd davefront
 
-Execute the following SQL query in Supabase:
+# Install dependencies
+npm install
 
+# Create environment file
+echo "VITE_API_URL=http://localhost:8000" > .env.local
+
+# Start the frontend
+npm run dev
 ```
--- Enable the pgvector extension to work with embedding vectors
-create extension if not exists vector;
 
+The frontend will be available at `http://localhost:5173`
+
+## 🔧 API Endpoints
+
+- `GET /health` - Health check
+- `POST /chat` - Main chat endpoint
+- `GET /docs` - Interactive API documentation (Swagger UI)
+
+## ✨ Features
+
+### Backend
+- FastAPI with automatic API documentation
+- LangChain agent with RAG capabilities
+- Supabase vector store integration
+- OpenAI GPT-4o integration
+- CORS support for frontend communication
+
+### Frontend
+- Modern chat interface with shadcn/ui
+- Real-time message updates
+- Loading states and error handling
+- Responsive design
+- TypeScript for type safety
+
+### SUPABASE SCRIPT TO CONVERT TO VECTOR STORE
 -- Create a table to store your documents
 create table
   documents (
@@ -87,32 +130,35 @@ end;
 $$;
 ```
 
-<h3>7. Add API keys to .env file</h3>
+### Frontend Development
+- Hot module replacement enabled
+- TypeScript compilation
+- Tailwind CSS for styling
 
-- Rename .env.example to .env
-- Add the API keys for Supabase and OpenAI to the .env file
+## 📚 Documentation
 
-<h2>Executing the scripts</h2>
+- **Backend API**: Visit `http://localhost:8000/docs` when running
+- **Frontend Setup**: See `davefront/SETUP.md`
+- **Original Implementation**: See `agentic_rag_streamlit.py` for the Streamlit version
 
-- Open a terminal in VS Code
+## 🔒 Environment Variables
 
-- Execute the following command:
+Required environment variables:
 
+```bash
+SUPABASE_URL=your_supabase_url
+SUPABASE_SERVICE_KEY=your_supabase_service_key
+OPENAI_API_KEY=your_openai_api_key
 ```
-python ingest_in_db.py
-python agentic_rag.py
-streamlit run agentic_rag_streamlit.py
-```
 
-<h2>Sources</h2>
+## 🤝 Contributing
 
-While making this video, I used the following sources:
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Test both backend and frontend
+5. Submit a pull request
 
-<ul>
-<li>https://python.langchain.com/docs/integrations/vectorstores/supabase/</li>
-<li>https://python.langchain.com/docs/integrations/text_embedding/openai/</li>
-<li>https://platform.openai.com/docs/guides/embeddings</li>
-<li>https://www.kaggle.com/code/youssef19/documents-splitting-with-langchain</li>
-<li>https://openai.com/index/new-embedding-models-and-api-updates/</li>
-<li>https://zilliz.com/ai-models/text-embedding-3-small</li>
-</ul>
+## 📄 License
+
+This project is licensed under the MIT License - see the LICENSE file for details.
