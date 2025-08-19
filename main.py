@@ -78,9 +78,15 @@ class ChatRequest(BaseModel):
     chat_history: Optional[List[ChatMessage]] = []
     conversation_id: Optional[str] = None  # Add conversation_id for continuing chats
 
+class Source(BaseModel):
+    document_id: str
+    owner_type: str
+    content_excerpt: str
+    metadata: dict
+
 class ChatResponse(BaseModel):
     response: str
-    sources: Optional[List[dict]] = []
+    sources: Optional[List[Source]] = []
     conversation_id: Optional[str] = None
 
 # New models for chat history
@@ -424,6 +430,67 @@ async def get_messages(
     messages = get_conversation_messages(conversation_id)
     return messages
 
+@app.delete("/conversations/{conversation_id}")
+async def delete_conversation(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a conversation and all its messages"""
+    try:
+        # Check if user can delete this conversation
+        response = supabase.table("conversations").select("*").eq("id", conversation_id).execute()
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        
+        conversation = response.data[0]
+        if conversation["user_id"] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="Cannot delete this conversation")
+        
+        # Delete all messages first (due to foreign key constraints)
+        messages_delete_response = supabase.table("messages").delete().eq("conversation_id", conversation_id).execute()
+        print(f"🔍 DEBUG: Deleted {len(messages_delete_response.data) if messages_delete_response.data else 0} messages")
+        
+        # Delete the conversation
+        conversation_delete_response = supabase.table("conversations").delete().eq("id", conversation_id).execute()
+        if not conversation_delete_response.data:
+            raise HTTPException(status_code=500, detail="Error deleting conversation")
+        
+        return {"message": "Conversation deleted successfully"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error deleting conversation: {str(e)}")
+
+@app.put("/conversations/{conversation_id}")
+async def rename_conversation(
+    conversation_id: str,
+    conversation_update: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Rename a conversation"""
+    try:
+        # Check if user can edit this conversation
+        response = supabase.table("conversations").select("*").eq("id", conversation_id).execute()
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        
+        conversation = response.data[0]
+        if conversation["user_id"] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="Cannot edit this conversation")
+        
+        # Only allow title updates
+        if "title" not in conversation_update:
+            raise HTTPException(status_code=400, detail="Only title can be updated")
+        
+        # Update the conversation title
+        update_response = supabase.table("conversations").update({"title": conversation_update["title"]}).eq("id", conversation_id).execute()
+        if not update_response.data:
+            raise HTTPException(status_code=500, detail="Error updating conversation")
+        
+        return update_response.data[0]
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error updating conversation: {str(e)}")
+
 @app.post("/chat", response_model=ChatResponse)
 async def chat_endpoint(
     request: ChatRequest,
@@ -466,15 +533,45 @@ async def chat_endpoint(
             "chat_history": chat_history
         })
         
+        print(f"🔍 DEBUG: Agent result keys: {list(result.keys())}")
+        print(f"🔍 DEBUG: Agent result: {result}")
+        
         # Extract response and any sources
         response = result["output"]
         sources = []
         
-        # Try to extract sources from the result if available
+        # Extract sources from the agent's intermediate steps
+        print(f"🔍 DEBUG: Checking for intermediate_steps in result...")
+        print(f"🔍 DEBUG: Result keys: {list(result.keys())}")
         if "intermediate_steps" in result:
-            for step in result["intermediate_steps"]:
-                if len(step) > 1 and hasattr(step[1], 'metadata'):
-                    sources.append(step[1].metadata)
+            print(f"🔍 DEBUG: Found intermediate_steps: {len(result['intermediate_steps'])} steps")
+            for i, step in enumerate(result["intermediate_steps"]):
+                print(f"🔍 DEBUG: Step {i}: {step}")
+                print(f"🔍 DEBUG: Step type: {type(step)}, length: {len(step) if hasattr(step, '__len__') else 'N/A'}")
+                if len(step) > 1:
+                    # The retrieve tool returns (content, retrieved_docs)
+                    if isinstance(step[1], list) and len(step[1]) > 0:
+                        # These are the retrieved documents
+                        for doc in step[1]:
+                            if hasattr(doc, 'metadata') and hasattr(doc, 'page_content'):
+                                # Create a clean source object
+                                source = {
+                                    "document_id": doc.metadata.get("document_id", "Unknown"),
+                                    "owner_type": doc.metadata.get("owner_type", "Unknown"),
+                                    "content_excerpt": doc.page_content[:200] + "..." if len(doc.page_content) > 200 else doc.page_content,
+                                    "metadata": doc.metadata
+                                }
+                                sources.append(source)
+                    elif hasattr(step[1], 'metadata') and hasattr(step[1], 'page_content'):
+                        # Single document case
+                        doc = step[1]
+                        source = {
+                            "document_id": doc.metadata.get("document_id", "Unknown"),
+                            "owner_type": doc.metadata.get("owner_type", "Unknown"),
+                            "content_excerpt": doc.page_content[:200] + "..." if len(doc.page_content) > 200 else doc.page_content,
+                            "metadata": doc.metadata
+                        }
+                        sources.append(source)
         
         # Save assistant message
         assistant_message = save_message(conversation_id, current_user["id"], response, "assistant")
@@ -859,6 +956,16 @@ async def delete_document(
         delete_response = supabase.table("documents").delete().eq("id", document_id).execute()
         if not delete_response.data:
             raise HTTPException(status_code=500, detail="Error deleting document")
+        
+        # Clean up vector store - remove all chunks associated with this document
+        try:
+            print(f"🔍 DEBUG: Cleaning up vector store for document {document_id}")
+            # Delete all vector chunks for this document
+            vector_delete_response = supabase.table("documents_vectors").delete().eq("metadata->>document_id", document_id).execute()
+            print(f"🔍 DEBUG: Deleted {len(vector_delete_response.data) if vector_delete_response.data else 0} vector chunks")
+        except Exception as e:
+            print(f"⚠️  Warning: Vector store cleanup failed: {e}")
+            # Don't fail the delete operation if vector cleanup fails
         
         return {"message": "Document deleted successfully"}
     except Exception as e:
