@@ -39,7 +39,7 @@ def _initialize_components():
     _vector_store = SupabaseVectorStore(
         embedding=embeddings,
         client=supabase,
-        table_name="documents",
+        table_name="documents_vectors",  # Use separate table for vectors
         query_name="match_documents",
     )
     
